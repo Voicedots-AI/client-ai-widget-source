@@ -1,3 +1,4 @@
+import VideoModal from "../modals/VideoModal";
 import { Mic, MicOff, Square, LucideMinimize2 } from "lucide-preact";
 import { useRef, useEffect, useState } from "preact/hooks";
 import AnimationController from "../features/AnimationController";
@@ -180,6 +181,8 @@ export default function AITeamWidget({ title, brandName, agentId, studentClient,
       )}
 
       {staffOpen && attendanceWorkspace && <StaffAttendanceModal workspace={attendanceWorkspace} voiceMode={staffVoice} voiceConnected={conversation.isConnected} onVerified={studentConversation.staffVerified} attendanceRevision={studentConversation.staffAttendanceRevision} onClose={() => { setStaffOpen(false); if (staffVoice) studentConversation.staffClosed?.(); }} />}
+      <VideoModal video={(conversation as any).video ?? null} onClose={() => (conversation as any).closeVideo?.()} />
+
       {/* ================= MAIN WIDGET ================= */}
       {!minimized && (
         <div className="vd-main-card">

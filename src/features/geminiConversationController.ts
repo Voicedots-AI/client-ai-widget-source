@@ -158,6 +158,14 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
         return () => { clearInterval(timer); window.removeEventListener("focus", refresh); };
     }, [refreshAccess]);
     const [micMuted, setMicMuted] = useState(false);
+    const [video, setVideo] = useState<{ url: string; title: string } | null>(null);
+    const videoOpen = useRef(false);
+    videoOpen.current = video !== null;
+    // Tell the server too, so its silence timer waits while the video plays.
+    useEffect(() => {
+        const ws = wsRef.current;
+        if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "VIDEO_STATE", open: video !== null }));
+    }, [video]);
     const [isConnected, setIsConnected] = useState(false);
     const [isConnecting, setIsConnecting] = useState(false);
     const [isSpeaking, setIsSpeaking] = useState(false);
@@ -306,7 +314,10 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
     };
 
     const handleToolCall = async (msg: any) => {
-        if (msg.function === "openValidationPopup") {
+        if (msg.function === "showVideo") {
+            const url = String(msg.args?.url ?? "");
+            if (/^https:\/\//i.test(url)) setVideo({ url, title: String(msg.args?.title ?? "Video") });
+        } else if (msg.function === "openValidationPopup") {
             if (isLeadAlreadyCaptured()) {
                 sendJSON({ type: "POPUP_STATE", open: false });
                 return;
@@ -460,6 +471,8 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
             wsRef.current = ws;
             lastUserVoiceAt.current = performance.now();
             idleTimer.current = window.setInterval(() => {
+                // Watching a video is not silence: the 30 s count restarts when it closes.
+                if (videoOpen.current) lastUserVoiceAt.current = performance.now();
                 if (wsRef.current !== ws || performance.now() - lastUserVoiceAt.current < IDLE_TIMEOUT_MS) return;
                 const connected = ws.readyState === WebSocket.OPEN;
                 setErrorCode(connected ? "IDLE_TIMEOUT" : "CONNECTION_FAILED");
@@ -568,6 +581,8 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
         setActiveAvatar,
         toggleMic,
         micMuted,
+        video,
+        closeVideo: () => setVideo(null),
         error,
         errorCode,
         setError,
