@@ -4,9 +4,9 @@ import { WidgetPortal } from "../components/WidgetPortal";
 export type WidgetVideo = { url: string; title: string };
 
 /** Muted college video the agent opens during a call. Streams; closes itself at the end. */
-type Props = { video: WidgetVideo | null; teamName: string; logo?: string; onClose: () => void };
+type Props = { video: WidgetVideo | null; teamName: string; logo?: string; onClose: () => void; onSound: (audible: boolean) => void };
 
-export default function VideoModal({ video, teamName, logo, onClose }: Props) {
+export default function VideoModal({ video, teamName, logo, onClose, onSound }: Props) {
   if (!video) return null;
   return (
     <WidgetPortal>
@@ -35,9 +35,9 @@ export default function VideoModal({ video, teamName, logo, onClose }: Props) {
           </div>
           <div style={{ padding: 12 }}>
             <video key={video.url} src={video.url} autoPlay muted playsInline controls preload="auto"
-              // Preact does not reliably reflect `muted`; set the property so it can never play aloud.
-              ref={(el: HTMLVideoElement | null) => { if (el) { el.muted = true; el.defaultMuted = true; } }}
-              onVolumeChange={(e: any) => { e.currentTarget.muted = true; }}
+              // Starts muted (Preact does not reliably reflect `muted`, so set it once); the visitor may unmute.
+              ref={(el: HTMLVideoElement | null) => { if (el && !el.dataset.ready) { el.dataset.ready = "1"; el.muted = true; } }}
+              onVolumeChange={(e: any) => onSound(!e.currentTarget.muted && e.currentTarget.volume > 0)}
               onEnded={onClose}
               style={{ display: "block", width: "100%", maxHeight: "70vh", borderRadius: 16, background: "#000" }} />
           </div>

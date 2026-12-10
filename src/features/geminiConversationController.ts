@@ -160,7 +160,10 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
     const [micMuted, setMicMuted] = useState(false);
     const [video, setVideo] = useState<{ url: string; title: string } | null>(null);
     const videoOpen = useRef(false);
+    // While the visitor has the video unmuted, its sound must not reach the agent.
+    const videoAudible = useRef(false);
     videoOpen.current = video !== null;
+    if (!video) videoAudible.current = false;
     // Tell the server too, so its silence timer waits while the video plays.
     useEffect(() => {
         const ws = wsRef.current;
@@ -499,7 +502,7 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
                         ws.send(JSON.stringify({ type: "AUDIO_STREAM_END" }));
                         return;
                     }
-                    if (micMutedRef.current) return;
+                    if (micMutedRef.current || videoAudible.current) return;
                     ws.send(e.data);
                 };
                 source.connect(micNode);
@@ -512,7 +515,7 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
 
             ws.onmessage = async (event) => {
                 if (event.data instanceof ArrayBuffer) {
-                    playAudioChunk(event.data);
+                    if (!videoAudible.current) playAudioChunk(event.data);
                     return;
                 }
                 try {
@@ -583,6 +586,14 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
         micMuted,
         video,
         closeVideo: () => setVideo(null),
+        setVideoSound: (audible: boolean) => {
+            if (audible === videoAudible.current) return;
+            videoAudible.current = audible;
+            if (!audible) return;
+            stopPlayback();   // do not let the agent talk over the video
+            const ws = wsRef.current;
+            if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "AUDIO_STREAM_END" }));
+        },
         error,
         errorCode,
         setError,
