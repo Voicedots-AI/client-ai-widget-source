@@ -181,7 +181,7 @@ export default function AITeamWidget({ title, brandName, agentId, studentClient,
       )}
 
       {staffOpen && attendanceWorkspace && <StaffAttendanceModal workspace={attendanceWorkspace} voiceMode={staffVoice} voiceConnected={conversation.isConnected} onVerified={studentConversation.staffVerified} attendanceRevision={studentConversation.staffAttendanceRevision} onClose={() => { setStaffOpen(false); if (staffVoice) studentConversation.staffClosed?.(); }} />}
-      <VideoModal video={(conversation as any).video ?? null} onClose={() => (conversation as any).closeVideo?.()} />
+      <VideoModal teamName={title} logo={logo} video={(conversation as any).video ?? null} onClose={() => (conversation as any).closeVideo?.()} />
 
       {/* ================= MAIN WIDGET ================= */}
       {!minimized && (
