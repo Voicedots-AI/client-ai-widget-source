@@ -158,7 +158,7 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
         return () => { clearInterval(timer); window.removeEventListener("focus", refresh); };
     }, [refreshAccess]);
     const [micMuted, setMicMuted] = useState(false);
-    const [video, setVideo] = useState<{ url: string; title: string } | null>(null);
+    const [video, setVideo] = useState<{ url: string; title: string; kind?: "page" } | null>(null);
     const videoOpen = useRef(false);
     // While the visitor has the video unmuted, its sound must not reach the agent.
     const videoAudible = useRef(false);
@@ -317,9 +317,11 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
     };
 
     const handleToolCall = async (msg: any) => {
-        if (msg.function === "showVideo") {
+        if (msg.function === "showVideo" || msg.function === "showMedia") {
+            // showMedia is a photo, PDF or sheet: a server-built page shown in a sandboxed frame.
             const url = String(msg.args?.url ?? "");
-            if (/^https:\/\//i.test(url)) setVideo({ url, title: String(msg.args?.title ?? "Video") });
+            if (/^https:\/\//i.test(url)) setVideo({ url, title: String(msg.args?.title ?? "College media"),
+                kind: msg.function === "showMedia" ? "page" : undefined });
         } else if (msg.function === "openValidationPopup") {
             if (isLeadAlreadyCaptured()) {
                 sendJSON({ type: "POPUP_STATE", open: false });
@@ -489,6 +491,7 @@ export function useGeminiConversationController(wsBaseUrl?: string) {
 
             ws.onopen = () => {
                 lastUserVoiceAt.current = performance.now();
+                ws.send(JSON.stringify({ type: "CAPS", media: true }));
                 const source = micCtx.createMediaStreamSource(stream);
                 const micNode = new AudioWorkletNode(micCtx, "mic-capture");
                 micNodeRef.current = micNode;
