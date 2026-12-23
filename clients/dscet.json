@@ -33,6 +33,7 @@
     ]
   },
   "forceEmbed": {
+    "chat": true,
     "logo": "https://cdn.jsdelivr.net/gh/Voicedots-AI/animations@main/voicedotslogo.svg",
     "avatars": [
       {

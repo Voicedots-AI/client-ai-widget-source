@@ -1,5 +1,5 @@
 import VideoModal from "../modals/VideoModal";
-import { Mic, MicOff, Square, LucideMinimize2 } from "lucide-preact";
+import { Mic, MicOff, Square, LucideMinimize2, MessageCircle } from "lucide-preact";
 import { useRef, useEffect, useState } from "preact/hooks";
 import AnimationController from "../features/AnimationController";
 import type { AvatarHandle } from "../features/AnimationController";
@@ -9,11 +9,12 @@ import DataCollectionModal from "../modals/DataCollectionModal";
 import VoicedotsDataCollectionModal from "../modals/VoicedotsDataCollectionModal";
 import StaffAttendanceModal from "../modals/StaffAttendanceModal";
 import StudentRecordModal from "../modals/StudentRecordModal";
+import ChatModal from "../modals/ChatModal";
 import type { Avatar } from "../features/types";
 import { DEFAULT_VOICE_ACCESS, formatClock } from "../features/voiceAccess";
 
 
-export default function AITeamWidget({ title, brandName, agentId, studentClient, attendanceWorkspace, openStaffOnLoad = false, avatars, logo, pos, mini, autoCloseSeconds = 0, msg, pipeline, wsUrl }: { title: string, brandName?: string, agentId: string, studentClient?: "cmrtc" | "demo", attendanceWorkspace?: string, openStaffOnLoad?: boolean, avatars: Avatar[], logo: string, pos: string, mini: boolean, autoCloseSeconds?: number, msg: string, pipeline?: string, wsUrl?: string }) {
+export default function AITeamWidget({ title, brandName, agentId, studentClient, attendanceWorkspace, openStaffOnLoad = false, avatars, logo, pos, mini, autoCloseSeconds = 0, msg, pipeline, wsUrl, chat = false, chatUrl }: { title: string, brandName?: string, agentId: string, studentClient?: "cmrtc" | "demo", attendanceWorkspace?: string, openStaffOnLoad?: boolean, avatars: Avatar[], logo: string, pos: string, mini: boolean, autoCloseSeconds?: number, msg: string, pipeline?: string, wsUrl?: string, chat?: boolean, chatUrl?: string }) {
   // The collapsed pill shows the client's own name; falls back to ours.
   const pillName = brandName || "VoiceDots";
   const [minimized, setMinimized] = useState(mini);
@@ -45,6 +46,9 @@ export default function AITeamWidget({ title, brandName, agentId, studentClient,
     }
   }, [conversation.error, studentConversation.errorCode]);
   const [staffOpen, setStaffOpen] = useState(false);
+  // Text chat: its own popup, unrelated to the voice call.
+  const [chatOpen, setChatOpen] = useState(false);
+  const openChat = () => { autoCloseSpent.current = true; setChatOpen(true); };
   const [staffVoice, setStaffVoice] = useState(false);
   const openStaff = () => { autoCloseSpent.current = true; setStaffVoice(false); conversation.stop(); setStaffOpen(true); };
   const openedStaffOnLoad = useRef(false);
@@ -181,6 +185,7 @@ export default function AITeamWidget({ title, brandName, agentId, studentClient,
       )}
 
       {staffOpen && attendanceWorkspace && <StaffAttendanceModal workspace={attendanceWorkspace} voiceMode={staffVoice} voiceConnected={conversation.isConnected} onVerified={studentConversation.staffVerified} attendanceRevision={studentConversation.staffAttendanceRevision} onClose={() => { setStaffOpen(false); if (staffVoice) studentConversation.staffClosed?.(); }} />}
+      {chat && <ChatModal isOpen={chatOpen} onClose={() => setChatOpen(false)} agentId={agentId} chatUrl={chatUrl} />}
       <VideoModal teamName={title} logo={logo} video={(conversation as any).video ?? null} onSound={(on) => (conversation as any).setVideoSound?.(on)} onClose={() => (conversation as any).closeVideo?.()} />
 
       {/* ================= MAIN WIDGET ================= */}
@@ -246,6 +251,14 @@ export default function AITeamWidget({ title, brandName, agentId, studentClient,
                       </>
                     )}
                   </button>
+                  {chat && (
+                    <button className="vd-btn-primary vd-chat-btn" onClick={openChat} aria-label="Let's Chat">
+                      <div className="vd-btn-icon-wrapper">
+                        <MessageCircle size={18} color="var(--theme-color, #8B5CF6)" />
+                      </div>
+                      Let's Chat
+                    </button>
+                  )}
                   <a href="https://voicedots.io/" target="_blank" rel="noopener noreferrer" className="vd-watermark">
                     Powered by VoiceDots
                   </a>

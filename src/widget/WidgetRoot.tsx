@@ -92,6 +92,8 @@ export default function WidgetRoot({ config }: { config: string }) {
           msg={parsedConfig.pillMessage || ""}
           pipeline={parsedConfig.pipeline}
           wsUrl={parsedConfig.wsUrl}
+          chat={parsedConfig.chat === true}
+          chatUrl={parsedConfig.chatUrl}
         />
 
         {/* This is where all modals will be injected */}
