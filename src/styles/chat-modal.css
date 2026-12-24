@@ -215,7 +215,35 @@
 .vd-robot-wave { transform-origin: 88px 92px; animation: vd-robot-wave 2.4s ease-in-out infinite; }
 @keyframes vd-robot-wave { 0%,60%,100% { transform: rotate(0); } 70% { transform: rotate(-18deg); } 80% { transform: rotate(8deg); } 90% { transform: rotate(-12deg); } }
 
+/* downloadable files under an answer */
+.vd-chat-docs { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-width: 460px; animation: vd-chat-in .35s ease-out both; }
+.vd-chat-doc {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px;
+  background: #fff; border: 1px solid #e7e0fb; color: var(--vd-ink); text-decoration: none;
+  box-shadow: 0 2px 10px rgba(91, 52, 201, 0.06); transition: transform .15s, box-shadow .15s, border-color .15s;
+}
+.vd-chat-doc:hover { transform: translateY(-1px); border-color: var(--vd-p); box-shadow: 0 6px 18px rgba(91, 52, 201, 0.14); }
+.vd-chat-doc-icon { width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #f3effe; color: var(--vd-p-dark); }
+.vd-chat-doc-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.vd-chat-doc-text b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vd-chat-doc-text small { font-size: 12px; color: #7a7394; }
+.vd-chat-doc-dl { display: flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 13px; font-weight: 600; color: #fff; background: var(--vd-p); border-radius: 100px; padding: 6px 12px; }
+
+/* "You can also ask" follow-ups under the latest answer */
+.vd-chat-suggest { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 6px; animation: vd-chat-in .35s ease-out .1s both; }
+.vd-chat-suggest-title { font-size: 12px; font-weight: 700; color: #7a7394; text-transform: uppercase; letter-spacing: .04em; }
+.vd-chat-suggest-btn {
+  display: flex; align-items: center; gap: 6px; text-align: left; cursor: pointer;
+  font: inherit; font-size: 13.5px; color: var(--vd-p-dark); background: #f6f2ff;
+  border: 1px solid #ddd2fd; border-radius: 100px; padding: 6px 14px; transition: background .15s, transform .15s;
+}
+.vd-chat-suggest-btn:hover:not(:disabled) { background: #ece4fd; transform: translateX(2px); }
+.vd-chat-suggest-btn:disabled { opacity: .5; cursor: default; }
+.vd-chat-chip svg { vertical-align: -2px; }
+
 @media (max-width: 640px) {
+  .vd-chat-doc-dl span { display: none; }
+  .vd-chat-doc-dl { padding: 8px; }
   /* Phone: centred like the widget's other popups (16px edge, 85vh tall). */
   .vd-chatpage {
     width: calc(100vw - 32px) !important; height: 85vh !important;

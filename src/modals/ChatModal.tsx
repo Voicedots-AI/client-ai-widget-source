@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { X, Send, MessageCircle, Sparkles, GraduationCap, BookOpen, Briefcase, Building2 } from "lucide-preact";
+import { X, Send, MessageCircle, Sparkles, GraduationCap, BookOpen, Briefcase, Building2, FileText, FileSpreadsheet, Image, Download, CornerDownRight } from "lucide-preact";
 import { WidgetPortal } from "../components/WidgetPortal";
 import RobotMascot from "../components/RobotMascot";
 
@@ -10,12 +10,19 @@ import RobotMascot from "../components/RobotMascot";
 const DEFAULT_CHAT_URL = "https://voice.voicedots.io/chat";
 const HISTORY_TURNS = 6;
 
-type Message = { role: "user" | "assistant"; text: string; at: number; ms?: number; animate?: boolean };
+type Doc = { id: string; title: string; kind: string };
+type Message = {
+  role: "user" | "assistant"; text: string; at: number; ms?: number; animate?: boolean;
+  suggestions?: string[]; documents?: Doc[];
+};
 type Preset = { key: string; label: string; question: string; card?: string };
 type ChatConfig = {
   title: string; assistant_name?: string; subtitle?: string; welcome?: string;
   greeting: string; presets: Preset[]; max_chars: number;
+  documents?: number; documents_label?: string; documents_question?: string;
 };
+
+const DOC_ICONS: Record<string, any> = { PDF: FileText, Word: FileText, Excel: FileSpreadsheet, CSV: FileSpreadsheet, sheet: FileSpreadsheet, photo: Image };
 
 // ---------- formatting: a tiny, safe subset of markdown (no innerHTML) ----------
 
@@ -164,7 +171,7 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
   };
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length, busy, isOpen]);
+  }, [messages, busy, isOpen]);   // also when a reply finishes typing and its follow-ups appear
 
   const send = async (text: string, preset?: string) => {
     const clean = text.trim();
@@ -188,7 +195,9 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
       }
       if (typeof data.remaining === "number") setRemaining(data.remaining);
       setMessages((m) => [...m, { role: "assistant", text: data.reply, at: Date.now(),
-        ms: Math.round(performance.now() - started), animate: true }]);
+        ms: Math.round(performance.now() - started), animate: true,
+        suggestions: Array.isArray(data.suggestions) ? data.suggestions.slice(0, 3) : [],
+        documents: Array.isArray(data.documents) ? data.documents : [] }]);
     } catch {
       setMessages((m) => [...m, { role: "assistant", text: "Sorry, I couldn't connect. Please try again.", at: Date.now() }]);
     } finally {
@@ -206,6 +215,12 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
   const placeholder = outOfMessages ? "Message limit reached"
     : typing ? `${name} is responding...` : "Type your question here...";
 
+  const hasDocs = !!config?.documents;
+  const docsLabel = config?.documents_label || "Brochure & Documents";
+  const askDocs = () => send(config?.documents_question || "Show me the brochure and documents");
+  const lastAssistant = messages.reduce((n, m, i) => (m.role === "assistant" ? i : n), -1);
+  const downloadUrl = (id: string) => `${base}/${encodeURIComponent(agentId)}/documents/${encodeURIComponent(id)}`;
+
   const quickCards = config && config.presets.length > 0 && (
     <div className="vd-chat-cards">
       {config.presets.map((p, i) => {
@@ -218,6 +233,13 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
           </button>
         );
       })}
+      {hasDocs && (
+        <button className="vd-chat-card" style={{ animationDelay: `${0.25 + config.presets.length * 0.07}s` }}
+          disabled={busy || outOfMessages} onClick={askDocs}>
+          <span className="vd-chat-card-icon"><Download size={16} /></span>
+          <span>Download {docsLabel.toLowerCase()}</span>
+        </button>
+      )}
     </div>
   );
 
@@ -274,9 +296,33 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
                           onDone={() => setMessages((all) => all.map((x, j) => (j === i ? { ...x, animate: false } : x)))} />
                       : <FormattedText text={m.text} />}
                   </div>
+                  {!m.animate && !!m.documents?.length && (
+                    <div className="vd-chat-docs">
+                      {m.documents.map((d) => {
+                        const Icon = DOC_ICONS[d.kind] || FileText;
+                        return (
+                          <a key={d.id} className="vd-chat-doc" href={downloadUrl(d.id)} target="_blank" rel="noopener noreferrer" download>
+                            <span className="vd-chat-doc-icon"><Icon size={18} /></span>
+                            <span className="vd-chat-doc-text"><b>{d.title}</b><small>{d.kind}</small></span>
+                            <span className="vd-chat-doc-dl"><Download size={16} /><span>Download</span></span>
+                          </a>
+                        );
+                      })}
+                    </div>
+                  )}
                   <span className="vd-chat-time">
                     {clock(m.at)}{m.ms !== undefined ? ` · replied in ${(m.ms / 1000).toFixed(1)}s` : ""}
                   </span>
+                  {!m.animate && i === lastAssistant && !!m.suggestions?.length && !outOfMessages && (
+                    <div className="vd-chat-suggest">
+                      <div className="vd-chat-suggest-title">You can also ask</div>
+                      {m.suggestions.map((q) => (
+                        <button key={q} className="vd-chat-suggest-btn" disabled={busy} onClick={() => send(q)}>
+                          <CornerDownRight size={14} /> {q}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -297,6 +343,11 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
                 <button key={p.key} className="vd-chat-chip" disabled={busy || outOfMessages}
                   onClick={() => send(p.question, p.key)}>{p.label}</button>
               ))}
+              {hasDocs && (
+                <button className="vd-chat-chip" disabled={busy || outOfMessages} onClick={askDocs}>
+                  <Download size={13} /> {docsLabel}
+                </button>
+              )}
             </div>
           )}
           <form className="vd-chat-composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
