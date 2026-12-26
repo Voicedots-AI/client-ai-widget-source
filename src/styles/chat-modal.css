@@ -1,6 +1,11 @@
 /* ================= CHAT BUTTON (under "Let's Talk") ================= */
 /* Same look as "Let's Talk" (.vd-btn-primary); only the spacing differs. */
-.vd-chat-btn { margin-top: 6px; }
+.vd-chat-link {
+  display: flex; width: fit-content; align-items: center; gap: 6px;
+  margin: 8px 4px 0 auto; padding: 2px 4px; background: none; border: 0; cursor: pointer;
+  color: var(--theme-color, #8B5CF6); font: 600 14px/1.2 inherit; font-family: inherit;
+}
+.vd-chat-link:hover { text-decoration: underline; }
 
 /* ================= CHAT POPUP ================= */
 /* Large popup; the agent card stays visible beside it. */
@@ -264,3 +269,8 @@
 @media (prefers-reduced-motion: reduce) {
   .vd-chatpage *, .vd-chatpage { animation: none !important; transition: none !important; }
 }
+
+/* ---------- student login and records ---------- */
+.vd-student { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.vd-student-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.vd-student .vd-chat-chip.on { background: var(--vd-p-dark); color: #fff; }

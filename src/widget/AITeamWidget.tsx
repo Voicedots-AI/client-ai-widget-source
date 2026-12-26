@@ -252,11 +252,9 @@ export default function AITeamWidget({ title, brandName, agentId, studentClient,
                     )}
                   </button>
                   {chat && (
-                    <button className="vd-btn-primary vd-chat-btn" onClick={openChat} aria-label="Let's Chat">
-                      <div className="vd-btn-icon-wrapper">
-                        <MessageCircle size={18} color="var(--theme-color, #8B5CF6)" />
-                      </div>
-                      Let's Chat
+                    <button className="vd-chat-link" onClick={openChat}>
+                      <MessageCircle size={15} />
+                      Chat
                     </button>
                   )}
                   <a href="https://voicedots.io/" target="_blank" rel="noopener noreferrer" className="vd-watermark">

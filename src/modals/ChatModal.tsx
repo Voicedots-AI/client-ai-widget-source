@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { X, Send, MessageCircle, Sparkles, GraduationCap, BookOpen, Briefcase, Building2, FileText, FileSpreadsheet, Image, Download, CornerDownRight } from "lucide-preact";
+import { X, Send, MessageCircle, Sparkles, GraduationCap, BookOpen, Briefcase, Building2, FileText, FileSpreadsheet, Image, Download, CornerDownRight, UserCheck, Mail } from "lucide-preact";
 import { WidgetPortal } from "../components/WidgetPortal";
 import RobotMascot from "../components/RobotMascot";
 
@@ -14,12 +14,19 @@ type Doc = { id: string; title: string; kind: string };
 type Message = {
   role: "user" | "assistant"; text: string; at: number; ms?: number; animate?: boolean;
   suggestions?: string[]; documents?: Doc[];
+  // Student records stay out of the history that is sent with later questions.
+  personal?: boolean; channels?: boolean; menu?: boolean;
 };
+type Student = { id: string; name: string; roll: string };
+type StudentSession = { token: string; students: Student[]; records: { key: string; label: string }[]; expires: number };
+// Student login runs as normal chat messages: number, then where to send the code, then the code.
+type LoginStep = { at: "phone" } | { at: "channel"; phone: string } | { at: "code"; phone: string; challenge: string };
 type Preset = { key: string; label: string; question: string; card?: string };
 type ChatConfig = {
   title: string; assistant_name?: string; subtitle?: string; welcome?: string;
   greeting: string; presets: Preset[]; max_chars: number;
   documents?: number; documents_label?: string; documents_question?: string;
+  student_login?: string[];
 };
 
 const DOC_ICONS: Record<string, any> = { PDF: FileText, Word: FileText, Excel: FileSpreadsheet, CSV: FileSpreadsheet, sheet: FileSpreadsheet, photo: Image };
@@ -123,6 +130,18 @@ function saveSession(agentId: string, id: string) {
   try { sessionStorage.setItem(sessionKey(agentId), id); } catch { /* private mode */ }
 }
 
+const FAILED = "Sorry, I couldn't connect. Please try again.";
+
+async function studentPost(url: string, body: object) {
+  let r: Response;
+  try {
+    r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch { throw { message: FAILED }; }
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw { message: data?.detail?.message || FAILED, reason: data?.detail?.reason };
+  return data;
+}
+
 const PRESET_ICONS: Record<string, any> = {
   about: Building2, courses: BookOpen, admission: GraduationCap, placement: Briefcase,
 };
@@ -137,6 +156,11 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
+  // Kept in memory only: a page reload signs the student out.
+  const [student, setStudent] = useState<StudentSession | null>(null);
+  const [selected, setSelected] = useState<Student | null>(null);
+  const [step, setStep] = useState<LoginStep | null>(null);
+  const wantedRef = useRef<string>("menu");
   const sessionRef = useRef<string | null>(loadSession(agentId));
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -176,7 +200,9 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
   const send = async (text: string, preset?: string) => {
     const clean = text.trim();
     if (!clean || busy) return;
-    const history = messages.slice(-HISTORY_TURNS).map(({ role, text }) => ({ role, text }));
+    if (step && !preset && await loginInput(clean)) return;
+    setStep(null);
+    const history = messages.filter((m) => !m.personal).slice(-HISTORY_TURNS).map(({ role, text }) => ({ role, text }));
     setMessages((m) => [...m, { role: "user", text: clean, at: Date.now() }]);
     setInput("");
     setBusy(true);
@@ -194,6 +220,7 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
         saveSession(agentId, data.session_id);
       }
       if (typeof data.remaining === "number") setRemaining(data.remaining);
+      if (data.student) { await openStudent(data.student); return; }
       setMessages((m) => [...m, { role: "assistant", text: data.reply, at: Date.now(),
         ms: Math.round(performance.now() - started), animate: true,
         suggestions: Array.isArray(data.suggestions) ? data.suggestions.slice(0, 3) : [],
@@ -206,18 +233,95 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
     }
   };
 
+  const studentUrl = `${base}/${encodeURIComponent(agentId)}/student`;
+  const say = (text: string, extra: Partial<Message> = {}) =>
+    setMessages((m) => [...m, { role: "assistant", text, at: Date.now(), personal: true, ...extra }]);
+  const askLogin = (text: string) => { setStudent(null); setSelected(null); setStep({ at: "phone" }); say(text); };
+
+  // Text typed while signing in. Returns false when it is an ordinary question.
+  const loginInput = async (text: string) => {
+    const digits = text.replace(/\D/g, "");
+    if (!digits || /[^\d\s+()-]/.test(text)) return false;
+    setInput("");
+    const mine = (shown: string) => setMessages((m) => [...m, { role: "user", text: shown, at: Date.now(), personal: true }]);
+    if (step!.at === "code" && digits.length < 10) {
+      mine("•".repeat(digits.length));
+      if (digits.length !== 6) { say("The code has 6 digits. Please type it again."); return true; }
+      setBusy(true);
+      try {
+        const d = await studentPost(`${studentUrl}/verify`, { challenge: step!.challenge, code: digits });
+        await verified({ token: d.token, students: d.students, records: d.records, expires: Date.now() + d.expires_in * 1000 });
+      } catch (e: any) {
+        if (e.reason === "expired") setStep({ at: "channel", phone: step!.phone });
+        say(e.message, { channels: true });
+      } finally { setBusy(false); setTimeout(() => inputRef.current?.focus(), 0); }
+      return true;
+    }
+    mine(text);
+    if (digits.length < 10) { say("That number looks too short. Please type your 10 digit mobile number."); return true; }
+    setStep({ at: "channel", phone: text });
+    say("Where should I send your 6 digit code?", { channels: true });
+    return true;
+  };
+  const sendCode = async (channel: string) => {
+    if (busy || !step || step.at === "phone") return;
+    const label = channel === "email" ? "Email" : "WhatsApp";
+    const phone = step.phone;
+    setMessages((m) => [...m, { role: "user", text: `Send on ${label}`, at: Date.now(), personal: true }]);
+    setBusy(true);
+    try {
+      const d = await studentPost(`${studentUrl}/code`, { phone, channel });
+      setStep({ at: "code", phone, challenge: d.challenge });
+      say(`I've sent a code to **${d.sent_to}** on ${label}. Please type the 6 digit code here. It works for 5 minutes.`, { channels: true });
+    } catch (e: any) {
+      if (e.reason === "not_registered" || e.reason === "phone") { setStep({ at: "phone" }); say(`${e.message} You can type another number.`); }
+      else { setStep({ at: "channel", phone }); say(e.message, { channels: true }); }
+    } finally { setBusy(false); setTimeout(() => inputRef.current?.focus(), 0); }
+  };
+
+  const showRecord = async (session: StudentSession, who: Student, record: string) => {
+    if (record === "menu") { say(`What would you like to see for **${who.name}**?`, { menu: true }); return; }
+    try {
+      const d = await studentPost(`${studentUrl}/record`, { token: session.token, student_id: who.id, record });
+      say(d.reply, { menu: true });
+    } catch (e: any) {
+      if (e.reason === "login") { wantedRef.current = record; askLogin(e.message); } else say(e.message, { menu: true });
+    }
+  };
+  // "my attendance" typed, or the student card tapped.
+  const openStudent = async (record: string) => {
+    wantedRef.current = record;
+    if (student && selected && Date.now() < student.expires) await showRecord(student, selected, record);
+    else askLogin("To show student details, I need to check it's you. Please type the **mobile number** registered with the college.");
+  };
+  const tapRecord = async (key: string, label: string) => {
+    if (busy || !student || !selected) return;
+    setMessages((m) => [...m, { role: "user", text: label, at: Date.now(), personal: true }]);
+    setBusy(true);
+    await showRecord(student, selected, key);
+    setBusy(false);
+  };
+  const verified = async (session: StudentSession) => {
+    const who = session.students[0];
+    setStudent(session); setSelected(who); setStep(null);
+    say(`Verified. Hello! You're viewing **${who.name}** (${who.roll}).`);
+    await showRecord(session, who, wantedRef.current);
+  };
+
   if (!isOpen) return null;
 
   const name = config?.assistant_name || "AI Assistant";
   const maxChars = config?.max_chars || 300;
   const outOfMessages = remaining === 0;
   const typing = busy || messages.some((m) => m.animate);
-  const placeholder = outOfMessages ? "Message limit reached"
+  const placeholder = !busy && step ? (step.at === "code" ? "Type the 6 digit code..." : "Type your mobile number...")
+    : outOfMessages ? "Message limit reached"
     : typing ? `${name} is responding...` : "Type your question here...";
 
   const hasDocs = !!config?.documents;
   const docsLabel = config?.documents_label || "Brochure & Documents";
   const askDocs = () => send(config?.documents_question || "Show me the brochure and documents");
+  const canLogin = !!config?.student_login?.length;
   const lastAssistant = messages.reduce((n, m, i) => (m.role === "assistant" ? i : n), -1);
   const downloadUrl = (id: string) => `${base}/${encodeURIComponent(agentId)}/documents/${encodeURIComponent(id)}`;
 
@@ -238,6 +342,13 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
           disabled={busy || outOfMessages} onClick={askDocs}>
           <span className="vd-chat-card-icon"><Download size={16} /></span>
           <span>Download {docsLabel.toLowerCase()}</span>
+        </button>
+      )}
+      {canLogin && (
+        <button className="vd-chat-card" style={{ animationDelay: `${0.32 + config.presets.length * 0.07}s` }}
+          disabled={busy} onClick={() => openStudent("menu")}>
+          <span className="vd-chat-card-icon"><UserCheck size={16} /></span>
+          <span>My marks, attendance & fees</span>
         </button>
       )}
     </div>
@@ -310,6 +421,35 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
                       })}
                     </div>
                   )}
+                  {m.channels && i === lastAssistant && step && step.at !== "phone" && (
+                    <div className="vd-student">
+                      {step.at === "code" && <div className="vd-chat-suggest-title">Didn't get it? Send again on</div>}
+                      <div className="vd-student-row">
+                        {config!.student_login!.map((c) => (
+                          <button key={c} className="vd-chat-suggest-btn" disabled={busy} onClick={() => sendCode(c)}>
+                            {c === "email" ? <Mail size={14} /> : <MessageCircle size={14} />} {c === "email" ? "Email" : "WhatsApp"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {m.menu && i === lastAssistant && student && selected && (
+                    <div className="vd-student">
+                      {student.students.length > 1 && (
+                        <div className="vd-student-row">
+                          {student.students.map((s) => (
+                            <button key={s.id} className={`vd-chat-chip ${s.id === selected.id ? "on" : ""}`} disabled={busy}
+                              onClick={() => setSelected(s)}>{s.name}</button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="vd-student-row">
+                        {student.records.map((r) => (
+                          <button key={r.key} className="vd-chat-suggest-btn" disabled={busy} onClick={() => tapRecord(r.key, r.label)}>{r.label}</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <span className="vd-chat-time">
                     {clock(m.at)}{m.ms !== undefined ? ` · replied in ${(m.ms / 1000).toFixed(1)}s` : ""}
                   </span>
@@ -348,6 +488,11 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
                   <Download size={13} /> {docsLabel}
                 </button>
               )}
+              {canLogin && (
+                <button className="vd-chat-chip" disabled={busy} onClick={() => openStudent("menu")}>
+                  <UserCheck size={13} /> My details
+                </button>
+              )}
             </div>
           )}
           <form className="vd-chat-composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
@@ -356,12 +501,14 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
               type="text"
               value={input}
               maxLength={maxChars}
-              disabled={!config || outOfMessages}
+              disabled={!config || (outOfMessages && !step)}
+              inputMode={step ? "tel" : "text"}
+              autoComplete={step?.at === "code" ? "one-time-code" : "off"}
               placeholder={placeholder}
               onInput={(e: any) => setInput(e.currentTarget.value)}
             />
             <span className="vd-chat-count">{input.length}/{maxChars}</span>
-            <button type="submit" disabled={busy || !input.trim() || !config || outOfMessages} aria-label="Send">
+            <button type="submit" disabled={busy || !input.trim() || !config || (outOfMessages && !step)} aria-label="Send">
               <Send size={18} />
             </button>
           </form>
