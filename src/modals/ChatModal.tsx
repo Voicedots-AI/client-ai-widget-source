@@ -22,14 +22,31 @@ type StudentSession = { token: string; students: Student[]; records: { key: stri
 // Student login runs as normal chat messages: number, then where to send the code, then the code.
 type LoginStep = { at: "phone" } | { at: "channel"; phone: string } | { at: "code"; phone: string; challenge: string };
 type Preset = { key: string; label: string; question: string; card?: string };
+type LanguageText = {
+  hello?: string; meet?: string; help_title?: string; welcome?: string; quick_title?: string; placeholder?: string;
+  documents?: string; login?: string; also_ask?: string; cards?: Record<string, string>; labels?: Record<string, string>;
+};
+type Language = { code: string; label: string; text: LanguageText };
 type ChatConfig = {
-  title: string; assistant_name?: string; subtitle?: string; welcome?: string;
+  institution?: string; languages?: Language[];
+  title: string; logo?: string; assistant_name?: string; subtitle?: string; welcome?: string;
   greeting: string; presets: Preset[]; max_chars: number;
   documents?: number; documents_label?: string; documents_question?: string;
   student_login?: string[];
 };
 
 const DOC_ICONS: Record<string, any> = { PDF: FileText, Word: FileText, Excel: FileSpreadsheet, CSV: FileSpreadsheet, sheet: FileSpreadsheet, photo: Image };
+
+// The college's own logo, set per college in its chat settings. The robot is
+// used only when a college has no logo or its image can't be loaded.
+function ChatAvatar({ logo, size, ready }: { logo?: string; size: number; ready: boolean }) {
+  const [broken, setBroken] = useState(false);
+  if (!ready) return null;
+  if (logo && !broken) {
+    return <img className="vd-chat-logo" src={logo} alt="" onError={() => setBroken(true)} />;
+  }
+  return <RobotMascot size={size} />;
+}
 
 // ---------- formatting: a tiny, safe subset of markdown (no innerHTML) ----------
 
@@ -155,6 +172,7 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [language, setLanguage] = useState("en");
   const [remaining, setRemaining] = useState<number | null>(null);
   // Kept in memory only: a page reload signs the student out.
   const [student, setStudent] = useState<StudentSession | null>(null);
@@ -197,13 +215,14 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy, isOpen]);   // also when a reply finishes typing and its follow-ups appear
 
-  const send = async (text: string, preset?: string) => {
+  // `shown` is what the visitor sees in their own bubble when it differs.
+  const send = async (text: string, preset?: string, shown?: string) => {
     const clean = text.trim();
     if (!clean || busy) return;
     if (step && !preset && await loginInput(clean)) return;
     setStep(null);
     const history = messages.filter((m) => !m.personal).slice(-HISTORY_TURNS).map(({ role, text }) => ({ role, text }));
-    setMessages((m) => [...m, { role: "user", text: clean, at: Date.now() }]);
+    setMessages((m) => [...m, { role: "user", text: shown || clean, at: Date.now() }]);
     setInput("");
     setBusy(true);
     const started = performance.now();
@@ -211,7 +230,7 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
       const r = await fetch(`${base}/${encodeURIComponent(agentId)}/message`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sessionRef.current, message: clean, preset, history }),
+        body: JSON.stringify({ session_id: sessionRef.current, message: clean, preset, history, language }),
       });
       if (!r.ok) throw new Error(String(r.status));
       const data = await r.json();
@@ -311,16 +330,18 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
   if (!isOpen) return null;
 
   const name = config?.assistant_name || "AI Assistant";
+  const languages = config?.languages || [];
+  const t: LanguageText = languages.find((l) => l.code === language)?.text || {};
   const maxChars = config?.max_chars || 300;
   const outOfMessages = remaining === 0;
   const typing = busy || messages.some((m) => m.animate);
   const placeholder = !busy && step ? (step.at === "code" ? "Type the 6 digit code..." : "Type your mobile number...")
     : outOfMessages ? "Message limit reached"
-    : typing ? `${name} is responding...` : "Type your question here...";
+    : typing ? `${name} is responding...` : t.placeholder || "Type your question here...";
 
   const hasDocs = !!config?.documents;
-  const docsLabel = config?.documents_label || "Brochure & Documents";
-  const askDocs = () => send(config?.documents_question || "Show me the brochure and documents");
+  const docsLabel = t.documents || config?.documents_label || "Brochure & Documents";
+  const askDocs = () => send(config?.documents_question || "Show me the brochure and documents", undefined, t.documents);
   const canLogin = !!config?.student_login?.length;
   const lastAssistant = messages.reduce((n, m, i) => (m.role === "assistant" ? i : n), -1);
   const downloadUrl = (id: string) => `${base}/${encodeURIComponent(agentId)}/documents/${encodeURIComponent(id)}`;
@@ -331,9 +352,9 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
         const Icon = PRESET_ICONS[p.key] || MessageCircle;
         return (
           <button key={p.key} className="vd-chat-card" style={{ animationDelay: `${0.25 + i * 0.07}s` }}
-            disabled={busy || outOfMessages} onClick={() => send(p.question, p.key)}>
+            disabled={busy || outOfMessages} onClick={() => send(p.question, p.key, t.cards?.[p.key])}>
             <span className="vd-chat-card-icon"><Icon size={16} /></span>
-            <span>{p.card || p.question}</span>
+            <span>{t.cards?.[p.key] || p.card || p.question}</span>
           </button>
         );
       })}
@@ -341,14 +362,14 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
         <button className="vd-chat-card" style={{ animationDelay: `${0.25 + config.presets.length * 0.07}s` }}
           disabled={busy || outOfMessages} onClick={askDocs}>
           <span className="vd-chat-card-icon"><Download size={16} /></span>
-          <span>Download {docsLabel.toLowerCase()}</span>
+          <span>{t.documents || `Download ${docsLabel.toLowerCase()}`}</span>
         </button>
       )}
       {canLogin && (
         <button className="vd-chat-card" style={{ animationDelay: `${0.32 + config.presets.length * 0.07}s` }}
           disabled={busy} onClick={() => openStudent("menu")}>
           <span className="vd-chat-card-icon"><UserCheck size={16} /></span>
-          <span>My marks, attendance & fees</span>
+          <span>{t.login || "My marks, attendance & fees"}</span>
         </button>
       )}
     </div>
@@ -360,9 +381,9 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
         {/* ---------- header ---------- */}
         <header className="vd-chatpage-header">
           <div className="vd-chatpage-brand">
-            <div className="vd-chatpage-avatar"><RobotMascot size={40} /></div>
+            <div className="vd-chatpage-avatar"><ChatAvatar logo={config?.logo} size={40} ready={!!config || failed} /></div>
             <div>
-              <h2>{config?.title || "Chat with AI"} <span className="vd-chat-beta">Beta</span></h2>
+              <h2>{config?.title || "Chat with AI"}</h2>
               {config?.subtitle && <p>{config.subtitle}</p>}
             </div>
           </div>
@@ -376,30 +397,39 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
         <main className="vd-chatpage-body" ref={listRef}>
           <div className="vd-chatpage-inner">
             {failed && <div className="vd-chat-error">Chat is unavailable right now. Please try again later.</div>}
-            {!config && !failed && <div className="vd-chat-loading"><RobotMascot size={72} /></div>}
+            {!config && !failed && <div className="vd-chat-loading"><div className="vd-chat-typing"><i /><i /><i /></div></div>}
 
             {config && messages.length === 0 && (
               <section className="vd-chat-welcome">
                 <div className="vd-chat-hero">
-                  <RobotMascot size={96} />
+                  <ChatAvatar logo={config.logo} size={96} ready />
                   <span className="vd-chat-hero-dot" />
                 </div>
-                <h1>Meet {name}</h1>
-                <p className="vd-chat-welcome-sub">Your friendly assistant for {config.subtitle?.replace(/ Assistant$/, "") || "the college"}</p>
-                {config.welcome && (
-                  <div className="vd-chat-help">
-                    <h3><Sparkles size={18} /> What can I help you with?</h3>
-                    <p>{config.welcome}</p>
+                {config.institution && <p className="vd-chat-institution">{config.institution}</p>}
+                <h1>{(t.meet || "Meet {name}").replace("{name}", name)}</h1>
+                <p className="vd-chat-welcome-sub">{t.hello || "Hello! Welcome. How can I help you today?"}</p>
+                {languages.length > 1 && (
+                  <div className="vd-chat-langs" role="group" aria-label="Choose language">
+                    {languages.map((l) => (
+                      <button key={l.code} lang={l.code} className={l.code === language ? "on" : ""} aria-pressed={l.code === language}
+                        onClick={() => setLanguage(l.code)}>{l.label}</button>
+                    ))}
                   </div>
                 )}
-                <div className="vd-chat-quick-title">Quick Questions</div>
+                {config.welcome && (
+                  <div className="vd-chat-help">
+                    <h3><Sparkles size={18} /> {t.help_title || "What can I help you with?"}</h3>
+                    <p>{t.welcome || config.welcome}</p>
+                  </div>
+                )}
+                <div className="vd-chat-quick-title">{t.quick_title || "Quick Questions"}</div>
                 {quickCards}
               </section>
             )}
 
             {messages.map((m, i) => (
               <div key={i} className={`vd-chat-row ${m.role}`}>
-                {m.role === "assistant" && <div className="vd-chat-row-avatar"><RobotMascot size={34} /></div>}
+                {m.role === "assistant" && <div className="vd-chat-row-avatar"><ChatAvatar logo={config?.logo} size={34} ready={!!config || failed} /></div>}
                 <div className="vd-chat-row-main">
                   <div className={`vd-chat-bubble ${m.role}`}>
                     {m.role === "user" ? m.text : m.animate
@@ -443,7 +473,7 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
                           ))}
                         </div>
                       )}
-                      <div className="vd-student-row">
+                      <div className="vd-student-grid">
                         {student.records.map((r) => (
                           <button key={r.key} className="vd-chat-suggest-btn" disabled={busy} onClick={() => tapRecord(r.key, r.label)}>{r.label}</button>
                         ))}
@@ -455,7 +485,7 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
                   </span>
                   {!m.animate && i === lastAssistant && !!m.suggestions?.length && !outOfMessages && (
                     <div className="vd-chat-suggest">
-                      <div className="vd-chat-suggest-title">You can also ask</div>
+                      <div className="vd-chat-suggest-title">{t.also_ask || "You can also ask"}</div>
                       {m.suggestions.map((q) => (
                         <button key={q} className="vd-chat-suggest-btn" disabled={busy} onClick={() => send(q)}>
                           <CornerDownRight size={14} /> {q}
@@ -468,7 +498,7 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
             ))}
             {busy && (
               <div className="vd-chat-row assistant">
-                <div className="vd-chat-row-avatar thinking"><RobotMascot size={34} /></div>
+                <div className="vd-chat-row-avatar thinking"><ChatAvatar logo={config?.logo} size={34} ready={!!config || failed} /></div>
                 <div className="vd-chat-typing"><i /><i /><i /></div>
               </div>
             )}
@@ -481,7 +511,7 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
             <div className="vd-chat-chips">
               {config.presets.map((p) => (
                 <button key={p.key} className="vd-chat-chip" disabled={busy || outOfMessages}
-                  onClick={() => send(p.question, p.key)}>{p.label}</button>
+                  onClick={() => send(p.question, p.key, t.cards?.[p.key])}>{t.labels?.[p.key] || p.label}</button>
               ))}
               {hasDocs && (
                 <button className="vd-chat-chip" disabled={busy || outOfMessages} onClick={askDocs}>
@@ -490,7 +520,7 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
               )}
               {canLogin && (
                 <button className="vd-chat-chip" disabled={busy} onClick={() => openStudent("menu")}>
-                  <UserCheck size={13} /> My details
+                  <UserCheck size={13} /> {t.login || "Student Login"}
                 </button>
               )}
             </div>
@@ -512,7 +542,15 @@ export default function ChatModal({ isOpen, onClose, agentId, chatUrl }: {
               <Send size={18} />
             </button>
           </form>
-          <div className="vd-chat-powered">Powered by VoiceDots · AI answers may be imperfect</div>
+          <div className="vd-chat-foot">
+            {messages.length > 0 && languages.length > 1 && (
+              <select className="vd-chat-lang-select" aria-label="Choose language" value={language}
+                onChange={(e: any) => setLanguage(e.currentTarget.value)}>
+                {languages.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+              </select>
+            )}
+            <span className="vd-chat-powered">Powered by VoiceDots · AI answers may be imperfect</span>
+          </div>
         </footer>
       </div>
     </WidgetPortal>

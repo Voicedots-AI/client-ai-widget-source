@@ -53,10 +53,6 @@
   display: flex; align-items: center; gap: 8px; white-space: nowrap;
 }
 .vd-chatpage-brand p { margin: 2px 0 0; font-size: 13px; color: #6b6585; }
-.vd-chat-beta {
-  font-size: 11px; font-weight: 700; color: var(--vd-p);
-  background: #f3effe; border: 1px solid #ddd2fd; border-radius: 100px; padding: 2px 8px;
-}
 .vd-chatpage-actions { display: flex; align-items: center; gap: 12px; }
 .vd-chat-online {
   display: flex; align-items: center; gap: 6px;
@@ -210,7 +206,22 @@
 }
 .vd-chat-composer button:hover:not(:disabled) { transform: scale(1.06); }
 .vd-chat-composer button:disabled { opacity: .45; cursor: default; }
-.vd-chat-powered { max-width: 860px; margin: 8px auto 0; text-align: right; font-size: 11.5px; color: #a29fb3; }
+.vd-chat-foot { max-width: 860px; margin: 8px auto 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vd-chat-powered { margin-left: auto; text-align: right; font-size: 11.5px; color: #a29fb3; }
+.vd-chat-lang-select {
+  border: 1px solid #ddd2fd; background: #f8f5ff; color: var(--vd-p-dark); border-radius: 100px;
+  padding: 3px 8px; font: 600 12px inherit; font-family: inherit; cursor: pointer;
+}
+
+/* welcome: college name and language choice */
+.vd-chat-institution { margin: 14px 0 0; max-width: 560px; font-size: 15px; line-height: 1.35; font-weight: 700; color: var(--vd-ink); }
+.vd-chat-institution + h1 { margin-top: 4px; }
+.vd-chat-langs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 16px; }
+.vd-chat-langs button {
+  border: 1px solid #ddd2fd; background: #fff; color: var(--vd-p-dark); border-radius: 100px;
+  padding: 6px 16px; font: 600 13px inherit; font-family: inherit; cursor: pointer;
+}
+.vd-chat-langs button.on { background: var(--vd-p-dark); border-color: var(--vd-p-dark); color: #fff; }
 
 /* mascot motion */
 .vd-robot-eyes { transform-origin: 60px 53px; animation: vd-robot-blink 4s infinite; }
@@ -258,8 +269,15 @@
   .vd-chat-hero { width: 84px; height: 84px; }
   .vd-chat-hero svg { width: 66px; height: 66px; }
   .vd-chat-welcome h1, .vd-chat-welcome h3 { font-size: 22px; margin: 8px 0 2px; }
+  .vd-chat-powered { font-size: 10px; }
+  .vd-chat-institution { margin-top: 10px; font-size: 14px; text-wrap: balance; }
+  .vd-chat-welcome-sub { margin-bottom: 12px; font-size: 14.5px; }
+  .vd-chat-langs { margin-bottom: 12px; }
+  .vd-chat-help h3 { font-size: 16px; margin-bottom: 4px; }
+  .vd-chat-help p { font-size: 13.5px; line-height: 1.5; }
+  .vd-chat-quick-title { margin: 16px 0 12px; }
   .vd-chatpage-body { padding: 14px 12px; }
-  .vd-chat-help { padding: 16px; }
+  .vd-chat-help { padding: 12px; }
   .vd-chat-cards { grid-template-columns: 1fr 1fr; }
   .vd-chat-card { padding: 12px; font-size: 13px; }
   .vd-chat-row-avatar { width: 34px; height: 34px; }
@@ -270,7 +288,24 @@
   .vd-chatpage *, .vd-chatpage { animation: none !important; transition: none !important; }
 }
 
+/* College logo inside the round avatar; scaled so its corners are not cut. */
+.vd-chat-hero:has(.vd-chat-logo) .vd-chat-hero-dot { top: 2px; right: 2px; }
+.vd-chat-logo { width: 76%; height: 76%; object-fit: contain; display: block; }
+.vd-chatpage-avatar:has(.vd-chat-logo), .vd-chat-hero:has(.vd-chat-logo), .vd-chat-row-avatar:has(.vd-chat-logo) { background: #fff; }
+
 /* ---------- student login and records ---------- */
 .vd-student { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .vd-student-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.vd-student-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 520px; max-width: 100%; }
+.vd-student-grid .vd-chat-suggest-btn { justify-content: center; text-align: center; width: 100%; }
+@media (max-width: 640px) {
+  .vd-student-grid { gap: 6px; }
+  .vd-student-grid .vd-chat-suggest-btn { padding: 8px 2px; font-size: 11.5px; }
+}
+
+/* Wide screens: centre the popup in the space left of the agent card, so the
+   gap on both sides of it is equal. */
+@media (min-width: 1100px) {
+  .vd-chatpage { right: calc(var(--widget-width, 300px) + 24px) !important; }
+}
 .vd-student .vd-chat-chip.on { background: var(--vd-p-dark); color: #fff; }

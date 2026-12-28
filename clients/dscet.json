@@ -1,10 +1,10 @@
 {
   "client": "dscet",
-  "displayName": "Dhanalakshmi AI Team",
+  "displayName": "Dhanalakshmi AI",
   "tagName": "voicedots-ai",
   "migratedFromLegacy": true,
   "embed": {
-    "title": "Dhanalakshmi AI Team",
+    "title": "Dhanalakshmi AI",
     "pipeline": "gemini",
     "agentId": "voicedots_agent_dscet9m2q1h8z5t6w3v0pajcylrbsfde",
     "themeColor": "#9966FE",
@@ -56,6 +56,7 @@
         "role": "Placements",
         "avatar": "https://cdn.jsdelivr.net/gh/Voicedots-AI/animations@main/loan.lottie"
       }
-    ]
+    ],
+    "title": "Dhanalakshmi AI"
   }
 }
